@@ -1,0 +1,467 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>八丈島 男6人 飲み旅マップ</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<style>
+  :root{
+    --sea:#0B2027; --panel:#12333d; --panel2:#0e2830;
+    --ink:#F2F0E9; --sub:#9db2ba;
+    --lantern:#F5A623; --gold:#FFD23F;
+    --food:#FF4D6D; --onsen:#FF7B54; --view:#3DA35D;
+    --beach:#19A7A0; --shop:#F5A623; --air:#9AA7B0; --night:#C77DFF;
+    --line:rgba(255,255,255,.10);
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;font-family:-apple-system,BlinkMacSystemFont,"Hiragino Kaku Gothic ProN","Hiragino Sans","Noto Sans JP",sans-serif;background:var(--sea);color:var(--ink);overflow:hidden}
+  #map{position:absolute;inset:0;background:#0B2027}
+
+  /* Header */
+  header{position:absolute;top:0;left:0;right:0;z-index:1000;padding:calc(env(safe-area-inset-top) + 10px) 12px 10px;
+    background:linear-gradient(180deg,rgba(11,32,39,.96) 55%,rgba(11,32,39,0));pointer-events:none}
+  .titlerow{display:flex;align-items:baseline;gap:8px;pointer-events:auto}
+  .brand{font-size:20px;font-weight:900;letter-spacing:.02em;line-height:1}
+  .brand .hi{color:var(--lantern)}
+  .sub{font-size:11px;color:var(--sub);font-weight:600}
+  .info-btn{margin-left:auto;pointer-events:auto;background:var(--lantern);color:#241500;border:none;
+    font-weight:800;font-size:12px;padding:7px 12px;border-radius:999px;box-shadow:0 3px 10px rgba(0,0,0,.35)}
+
+  /* Filter chips */
+  .chips{margin-top:9px;display:flex;gap:7px;overflow-x:auto;padding-bottom:2px;pointer-events:auto;scrollbar-width:none}
+  .chips::-webkit-scrollbar{display:none}
+  .chip{flex:0 0 auto;display:flex;align-items:center;gap:5px;padding:7px 11px;border-radius:999px;
+    background:var(--panel);border:1.5px solid var(--line);color:var(--ink);font-size:12.5px;font-weight:700;
+    white-space:nowrap;transition:.12s}
+  .chip .dot{width:9px;height:9px;border-radius:50%}
+  .chip.off{opacity:.42;filter:grayscale(.4)}
+  .chip:active{transform:scale(.95)}
+
+  /* Bottom controls */
+  .fabs{position:absolute;right:12px;bottom:calc(env(safe-area-inset-bottom) + 88px);z-index:1000;display:flex;flex-direction:column;gap:10px}
+  .fab{width:48px;height:48px;border-radius:50%;border:none;background:var(--panel);color:var(--ink);
+    font-size:20px;box-shadow:0 4px 14px rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center}
+  .fab:active{transform:scale(.92)}
+
+  .listtab{position:absolute;left:0;right:0;bottom:0;z-index:1000;display:flex;justify-content:center;
+    padding-bottom:calc(env(safe-area-inset-bottom) + 14px);pointer-events:none}
+  .listtab button{pointer-events:auto;background:var(--gold);color:#2a1c00;border:none;font-weight:900;font-size:14px;
+    padding:12px 26px;border-radius:999px;box-shadow:0 6px 18px rgba(0,0,0,.5);display:flex;align-items:center;gap:8px}
+
+  /* Sheet (list + info) */
+  .sheet{position:absolute;inset:0;z-index:1100;background:rgba(0,0,0,.5);opacity:0;pointer-events:none;transition:.2s}
+  .sheet.open{opacity:1;pointer-events:auto}
+  .sheet-inner{position:absolute;left:0;right:0;bottom:0;max-height:82%;background:var(--sea);
+    border-top-left-radius:22px;border-top-right-radius:22px;transform:translateY(100%);transition:.26s cubic-bezier(.2,.8,.2,1);
+    display:flex;flex-direction:column;padding-bottom:env(safe-area-inset-bottom)}
+  .sheet.open .sheet-inner{transform:translateY(0)}
+  .grip{width:42px;height:5px;border-radius:3px;background:#3a5560;margin:10px auto 6px}
+  .sheet-head{display:flex;align-items:center;gap:10px;padding:2px 18px 12px;border-bottom:1px solid var(--line)}
+  .sheet-head h2{margin:0;font-size:17px;font-weight:900}
+  .sheet-head .x{margin-left:auto;background:var(--panel);border:none;color:var(--ink);width:32px;height:32px;border-radius:50%;font-size:16px}
+  .sheet-body{overflow-y:auto;padding:8px 14px 22px;-webkit-overflow-scrolling:touch}
+
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 13px;margin-bottom:9px}
+  .card .top{display:flex;align-items:center;gap:8px}
+  .card .em{font-size:18px}
+  .card .nm{font-weight:800;font-size:15px}
+  .card .rt{margin-left:auto;font-size:12px;font-weight:800;color:var(--gold);white-space:nowrap}
+  .card .meta{margin-top:5px;font-size:12px;color:var(--sub);display:flex;flex-wrap:wrap;gap:6px 10px}
+  .badge{font-size:10.5px;font-weight:800;padding:2px 7px;border-radius:999px}
+  .badge.warn{background:#4a1420;color:#ff8fa3}
+  .badge.near{background:#123a24;color:#7ee0a0}
+  .card .note{margin-top:7px;font-size:12.5px;line-height:1.5;color:#d7e2e6}
+  .card .acts{display:flex;gap:8px;margin-top:10px}
+  .card .acts a{flex:1;text-align:center;text-decoration:none;font-size:12.5px;font-weight:800;padding:9px;border-radius:10px}
+  .a-nav{background:var(--lantern);color:#241500}
+  .a-tel{background:var(--panel2);color:var(--ink);border:1px solid var(--line)}
+  .a-see{background:var(--panel2);color:var(--ink);border:1px solid var(--line)}
+
+  /* Info modal text */
+  .info h3{font-size:14px;margin:16px 0 6px;color:var(--lantern)}
+  .info p,.info li{font-size:13px;line-height:1.65;color:#dde6e9;margin:4px 0}
+  .info ul{padding-left:18px;margin:4px 0}
+  .info .plan{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:11px 13px;margin:6px 0}
+  .info .plan b{color:var(--gold)}
+
+  /* Leaflet marker pin */
+  .pin{width:30px;height:30px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);
+    display:flex;align-items:center;justify-content:center;box-shadow:0 3px 6px rgba(0,0,0,.5);border:2px solid rgba(255,255,255,.85)}
+  .pin span{transform:rotate(45deg);font-size:14px;line-height:1}
+  .pin.home{width:36px;height:36px;border-width:3px;border-color:#fff}
+  .pin.home span{font-size:17px}
+  .leaflet-popup-content-wrapper{background:var(--sea);color:var(--ink);border-radius:14px}
+  .leaflet-popup-tip{background:var(--sea)}
+  .leaflet-popup-content{margin:12px 14px;font-size:13px}
+  .pop-nm{font-weight:900;font-size:15px}
+  .pop-meta{color:var(--sub);font-size:11.5px;margin:4px 0 6px}
+  .pop-note{font-size:12.5px;line-height:1.5}
+  .pop-acts{display:flex;gap:7px;margin-top:9px}
+  .pop-acts a{flex:1;text-align:center;text-decoration:none;font-weight:800;font-size:12px;padding:8px;border-radius:9px}
+  .me-dot{width:16px;height:16px;background:#4aa3ff;border:3px solid #fff;border-radius:50%;box-shadow:0 0 0 6px rgba(74,163,255,.25)}
+  .flag{font-size:26px;filter:drop-shadow(0 2px 3px rgba(0,0,0,.6));animation:bob 1.6s ease-in-out infinite}
+  @keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-3px)}}
+  .origin-tip{background:#C77DFF;color:#1a0033;border:none;font-weight:900;font-size:11px;padding:2px 7px;border-radius:6px;box-shadow:0 2px 6px rgba(0,0,0,.4)}
+  .origin-tip::before{border-top-color:#C77DFF!important}
+  .dist{margin-top:6px;font-size:12px;font-weight:800;color:#ffd78a;background:rgba(245,166,35,.12);
+    border:1px solid rgba(245,166,35,.3);border-radius:8px;padding:5px 8px;display:inline-block}
+  .toast{position:absolute;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom) + 150px);z-index:1200;
+    background:#1c2f38;border:1px solid var(--line);color:var(--ink);font-size:12.5px;line-height:1.5;
+    padding:11px 13px;border-radius:12px;box-shadow:0 6px 20px rgba(0,0,0,.5);transition:.3s;text-align:center}
+  .toast.hide{opacity:0;transform:translateY(10px);pointer-events:none}
+</style>
+</head>
+<body>
+<div id="map"></div>
+
+<header>
+  <div class="titlerow">
+    <div>
+      <div class="brand"><span class="hi">八丈島</span> 飲み旅マップ</div>
+      <div class="sub">7/17(金)–7/19(日)・男6人・レンタカー</div>
+    </div>
+    <button class="info-btn" onclick="openInfo()">ⓘ 旅のヒント</button>
+  </div>
+  <div class="chips" id="chips"></div>
+</header>
+
+<div class="fabs">
+  <button class="fab" title="現在地を出発地に" onclick="locate()">📍</button>
+  <button class="fab" title="出発地を宿に戻す" onclick="originToHome()">🚩</button>
+  <button class="fab" title="宿へ移動" onclick="toHome()">🏠</button>
+</div>
+
+<div class="toast" id="toast">🚩の「出発地」ピンから各スポットまでの距離が出ます。ピンをドラッグ／📍で現在地に変更できます</div>
+
+<div class="listtab"><button onclick="openList()">☰ リストで見る</button></div>
+
+<!-- List sheet -->
+<div class="sheet" id="listSheet" onclick="if(event.target===this)closeSheet('listSheet')">
+  <div class="sheet-inner">
+    <div class="grip"></div>
+    <div class="sheet-head"><h2 id="listTitle">スポット一覧</h2>
+      <button class="x" onclick="closeSheet('listSheet')">✕</button></div>
+    <div class="sheet-body" id="listBody"></div>
+  </div>
+</div>
+
+<!-- Info sheet -->
+<div class="sheet" id="infoSheet" onclick="if(event.target===this)closeSheet('infoSheet')">
+  <div class="sheet-inner">
+    <div class="grip"></div>
+    <div class="sheet-head"><h2>旅のヒント＆モデルプラン</h2>
+      <button class="x" onclick="closeSheet('infoSheet')">✕</button></div>
+    <div class="sheet-body info" id="infoBody"></div>
+  </div>
+</div>
+
+<script>
+/* ---------- Categories ---------- */
+const CAT = {
+  home:  {label:'宿',        emoji:'🏠', color:'#FFD23F'},
+  food:  {label:'居酒屋・ごはん',emoji:'🍶', color:'#FF4D6D'},
+  night: {label:'夜遊び・バー',  emoji:'🍸', color:'#C77DFF'},
+  onsen: {label:'温泉・サウナ', emoji:'♨️', color:'#FF7B54'},
+  view:  {label:'観光・展望',   emoji:'⛰️', color:'#3DA35D'},
+  beach: {label:'ビーチ',     emoji:'🏖️', color:'#19A7A0'},
+  shop:  {label:'スーパー・買い物',emoji:'🛒', color:'#F5A623'},
+  air:   {label:'空港',       emoji:'✈️', color:'#9AA7B0'},
+};
+
+/* ---------- Data (実在スポット・座標つき) ---------- */
+/* closed: 定休日を曜日index[0=日..6=土]で。tel: 国際表記 */
+const SPOTS = [
+ {c:'home',n:'ビーチタイム（今回の宿）',lat:33.1270604,lng:139.811404,r:3.7,tel:'+81499624450',
+  h:'三根908',note:'今回の宿。底土ビーチまで徒歩約10分。駐車場・洗濯機あり。共有スペースに漫画やボードゲームも。'},
+
+ {c:'air',n:'八丈島空港',lat:33.1165275,lng:139.7828125,r:4.0,tel:'+81499623311',
+  h:'日曜9:10発 NH1892',note:'帰りは日曜9:10発。小さい空港だが8:30には到着を。宿から車で約10分。売店で島焼酎・くさや等のお土産も。'},
+
+ /* ---- 観光・展望 ---- */
+ {c:'view',n:'登龍峠 展望',lat:33.113437,lng:139.835301,r:4.3,tel:'+81499621114',
+  h:'24h・無料駐車',note:'宿から近い東側。空港・底土・八丈富士を一望できる定番の絶景ポイント。朝イチや帰る日の日曜朝にサクッと寄れる。'},
+ {c:'view',n:'南原千畳岩海岸',lat:33.1060963,lng:139.7547767,r:4.4,tel:'+81499621125',
+  h:'24h・無料駐車',note:'八丈富士の溶岩でできた黒い海岸を歩ける。夕日が絶景。足元が鋭いのでサンダルより靴推奨。'},
+ {c:'view',n:'ふれあい牧場（八丈富士）',lat:33.1312979,lng:139.7671762,r:4.2,tel:'+81499621125',
+  h:'9:00–16:00',note:'八丈富士の中腹。牛と海の大パノラマ。夏はジャージー牛乳ソフトが名物。八丈富士お鉢巡り登山の起点にも。'},
+ {c:'view',n:'永郷展望台',lat:33.1537151,lng:139.7475782,r:4.5,tel:'+81499621124',
+  h:'24h',note:'大賀郷。灯台と八丈小島を望む。朝日・夕日スポットとして評価高い。ほぼ貸切になれる穴場。'},
+ {c:'view',n:'名古の展望台',lat:33.0783631,lng:139.8414785,r:4.1,tel:'+81499621377',
+  h:'24h（施設9:30–17:00）',note:'末吉。漁港と海の眺め。駐車場から徒歩30秒。ドライブの休憩に。'},
+
+ /* ---- ビーチ・BBQ ---- */
+ {c:'beach',n:'底土海水浴場',lat:33.1235102,lng:139.8164923,r:4.4,tel:'+81499621121',
+  h:'24h・シャワー有',note:'宿から徒歩圏。湾内で波が穏やか＆監視員がいて島一安全。ウミガメやシュノーケルも。星空スポットとしても◎。'},
+ {c:'beach',n:'乙千代ヶ浜BBQ場【竜宮・宝島】',lat:33.0638346,lng:139.7953676,tel:'+81499621377',
+  h:'24h・要予約',note:'樫立の海沿いにある屋根付きBBQ施設。海を見ながら6人でワイワイ焼ける鉄板スポット。海水を引いた天然プールや磯遊びも隣接。用具・食材は事前手配を（八丈島観光協会 04996-2-1377で予約・確認）。'},
+
+ /* ---- 温泉・サウナ ---- */
+ {c:'onsen',n:'みはらしの湯',lat:33.0791166,lng:139.8507368,r:4.5,tel:'+81499681933',closed:[2],
+  h:'10:30–21:00 / 火休',note:'海を見下ろす絶景露天が名物。¥500。男女で大露天の日が入れ替わるので電話確認が確実。土曜(7/18)は営業。'},
+ {c:'onsen',n:'裏見ヶ滝温泉',lat:33.0636046,lng:139.8167347,r:4.3,tel:'+81499625570',
+  h:'10:00–21:00・無料',note:'無料・混浴・水着必須の秘湯。滝のそばで雰囲気抜群。石けんシャンプー不可、タオル持参。混むので早めに。'},
+ {c:'onsen',n:'洞輪沢温泉（無料）',lat:33.0747373,lng:139.8386963,r:4.4,tel:'',closed:[1],
+  h:'9:00–21:00・無料/月休',note:'漁港にある無料の共同浴場。塩泉でよく温まる。近くの汐間海岸はサーフィンの名所。石けん類は不可。'},
+ {c:'onsen',n:'ふれあいの湯',lat:33.07579,lng:139.790368,r:4.2,tel:'+81499670788',closed:[1],
+  h:'10:00–22:00 / 月休',note:'地元感たっぷりの木風呂。¥300でお茶飲み放題の休憩室あり。マナーに厳しめなので静かに。'},
+ {c:'onsen',n:'やすらぎの湯',lat:33.0607234,lng:139.8150732,r:4.1,tel:'+81499670779',closed:[4],
+  h:'10:00–21:00 / 木休',note:'こぢんまりした地元湯。¥300。露天は無いが休憩室がきれい。3湯めぐりパスもお得。'},
+ {c:'onsen',n:'足湯きらめき',lat:33.0593702,lng:139.8144726,r:4.5,tel:'+81499625570',
+  h:'11:00–17:00・無料',note:'海を見ながら無料で入れる足湯。夕日・クジラ狙いに。ドライブの一服にちょうどいい。'},
+ {c:'onsen',n:'LAVA SAUNA & VILLA',lat:33.1237869,lng:139.8131256,r:4.8,tel:'+81499621745',
+  h:'要予約',note:'ドーム型サウナ＋水風呂＋冷水プールのヴィラ。宿から近い。基本は宿泊施設なので日帰りサウナ利用は要電話確認。'},
+
+ /* ---- 居酒屋・ごはん（三根＝宿の近く） ---- */
+ {c:'food',n:'魚八家',lat:33.1200937,lng:139.7963533,r:4.2,tel:'+81499622807',near:1,
+  h:'8:30–24:00',note:'三根・宿から近い。島寿司や馬刺しなど。深夜まで営業＆英語メニュー有で使い勝手◎。初日の乾杯にちょうどいい。'},
+ {c:'food',n:'梁山泊',lat:33.1206121,lng:139.8029968,r:4.3,tel:'+81499620631',near:1,closed:[1,0],
+  h:'17:30–22:00 / 月日休',note:'三根の島寿司名店。朝獲れ魚で数量限定。要予約・早めが安心。¥¥¥。日曜は休みなので土曜の宴会に。'},
+ {c:'food',n:'創作郷土居酒屋 エイト',lat:33.1204108,lng:139.8018341,r:4.3,tel:'+81499624083',near:1,closed:[1],
+  h:'17:30–22:30 / 月休',note:'三根。麻婆豆腐やくさやピザが名物。宿から近く6人でも入りやすい。予約推奨。締めの汁なし担々もアリ。'},
+ {c:'food',n:'大衆酒場 まっちゃん',lat:33.1136625,lng:139.7980126,r:4.3,tel:'+81499625517',near:1,closed:[1,0],
+  h:'17:00–21:00 / 月日休',note:'三根。ドリンクが安い地元民の店（生ビール約700円）。夫婦経営で常連もフレンドリー。安く飲むならここ。'},
+ {c:'food',n:'港町食堂',lat:33.1207465,lng:139.8040108,r:4.3,tel:'+81499620023',near:1,closed:[0],
+  h:'18:00–22:00 / 日休',note:'三根のモダン居酒屋。島寿司や変わり種ピザ（島唐辛子×岩のり等）が旨い。日曜休。'},
+ {c:'food',n:'すし波平',lat:33.1134281,lng:139.7979492,r:4.5,tel:'+81499695110',near:1,closed:[2],
+  h:'18:00–翌1:30 / 火休',note:'三根。夜〜深夜営業の寿司＆居酒屋。2軒目や締めに。島魚が新鮮で提供も早い。'},
+ {c:'food',n:'Gahoujin（バー）',lat:33.1210879,lng:139.802655,r:4.9,tel:'+81499695156',near:1,closed:[2],
+  h:'17:00–23:00 / 火休',note:'三根の小さなバー。手作り料理＋島焼酎。ママの接客が評判。しっぽり2軒目向き。'},
+ {c:'food',n:'郷土・家庭料理 繁',lat:33.1208801,lng:139.8031158,r:3.7,tel:'+81499627080',near:1,
+  h:'朝昼夜',note:'三根。朝昼夜やってる郷土・家庭料理。島寿司＋明日葉そばのランチが手軽。'},
+ /* 大賀郷 ほか（車移動＝運転手は飲まない） */
+ {c:'food',n:'粋や',lat:33.1073455,lng:139.7852118,r:4.5,tel:'+81499695611',closed:[3],
+  h:'17:30–22:00 / 水休',note:'大賀郷のモダン居酒屋。島寿司や明日葉天ぷらが上品で旨い。要予約人気店。宿から車。'},
+ {c:'food',n:'大吉丸',lat:33.1085662,lng:139.7836226,r:4.2,tel:'+81499625080',closed:[2,3],
+  h:'17:30–22:00 / 火水休',note:'大賀郷。刺身・くさや・明日葉。島食材の居酒屋。ベジ対応メニューも。宿から車。'},
+ {c:'food',n:'銀八（島寿司の名店）',lat:33.1102864,lng:139.790142,r:4.4,tel:'+81499621405',closed:[3,4],
+  h:'12–14 / 17:30–21 / 水木休',note:'大賀郷の老舗寿司。島寿司はぜひ。要予約・要事前オーダーが確実。¥¥¥。宿から車。'},
+ {c:'food',n:'CiaoBella（イタリアン）',lat:33.1056091,lng:139.7903733,r:4.8,tel:'+81503574161',closed:[3],
+  h:'昼/夜・水休',note:'大賀郷の本格イタリアン。島食材のパスタが評判で島No.1との声も。夜は八丈太鼓ライブの日も。'},
+ {c:'food',n:'磯崎苑（郷土料理・昼）',lat:33.0705364,lng:139.7963661,r:4.4,tel:'+81499670041',
+  h:'11:00–14:00 昼のみ',note:'樫立の古民家で郷土料理。島寿司ランチが人気。現金のみ。ドライブ途中の昼メシに。'},
+ {c:'food',n:'むらた（定食）',lat:33.0659217,lng:139.8149437,r:4.3,tel:'+81499671022',closed:[4],
+  h:'11:30–13/17–21 / 木休',note:'中之郷。カキフライや魚定食が名物。温泉めぐりの合間の昼メシに。木曜休。'},
+
+ /* ---- 夜遊び・バー（三根オヤコウ通り中心。宿から歩ける＝飲酒運転回避） ---- */
+ {c:'night',n:'Girls Bar 11 ONZE（ガールズバー）',lat:33.1135314,lng:139.7981159,r:5.0,tel:'+81499695812',near:1,
+  h:'20:00–翌2:00',note:'三根オヤコウ通りにある島唯一のガールズバー兼カラオケ。島焼酎の品揃えが豊富で、姉妹店からつまみのデリバリーも。島外の観光客も歓迎の入りやすい雰囲気。'},
+ {c:'night',n:'BAR 5 cinq（バー サンク）',lat:33.1136804,lng:139.7982143,r:4.7,tel:'',near:1,closed:[0],
+  h:'19:00–翌3:00 / 日休',note:'三根のショットバー。島の酒に詳しいマスターと語れる大人の一軒。カード可。深夜3時までなので締めの2軒目に最適。日曜休。'},
+ {c:'night',n:'M’s（スナック・カラオケ）',lat:33.1199464,lng:139.7965381,r:4.2,tel:'+819059928220',near:1,
+  h:'21:00–翌2:00',note:'三根のスナック。1曲200円のカラオケでワイワイ盛り上がれる。目安は3300円/1時間飲み放題〜。予算は1人5000円ほど見ておくと安心。'},
+ {c:'night',n:'Pot Hall（ショットバー・ライブ）',lat:33.1113514,lng:139.7924519,r:4.5,tel:'+81499695959',
+  h:'20:00–翌1:00',note:'大賀郷の洒落たショットバー兼ライブ空間。月1回ライブも。現金のみ。落ち着いて飲みたい夜に。宿からは車エリアなので運転手に注意。'},
+
+ /* ---- スーパー・買い物 ---- */
+ {c:'shop',n:'八丈ストア（宿の近く）',lat:33.120812,lng:139.7970165,r:4.0,tel:'+81499620410',near:1,closed:[4],
+  h:'9:00–20:00 / 木休',note:'三根。宿から近いスーパー。島寿司や弁当も。夕方は値引きあり。焼酎・つまみの買い出しに。木曜休。'},
+ {c:'shop',n:'雨森商店',lat:33.1195679,lng:139.802151,r:3.9,tel:'+81499620246',near:1,closed:[0],
+  h:'9:00–21:00 / 日休',note:'三根の小型スーパー。21時までと遅め＝夜の追加補給に便利。惣菜・弁当・島焼酎が充実。日曜休。'},
+ {c:'shop',n:'あさぬま（島最大）',lat:33.108544,lng:139.7886026,r:4.1,tel:'+81499623113',
+  h:'9:00–20:00 毎日',note:'大賀郷。島でいちばん品揃えが良いスーパー。パン・惣菜・店内製の島寿司も。まとめ買いはここ。'},
+ {c:'shop',n:'中村商店（DOLCE NAKAMURA）',lat:33.103372,lng:139.788565,r:3.9,tel:'+81499620027',
+  h:'9:00–21:00',note:'大賀郷。島焼酎の品揃えが豊富。お菓子・日用品も。21時までやってる。'},
+ {c:'shop',n:'富次朗商店',lat:33.0702166,lng:139.798536,r:4.2,tel:'+81499670035',
+  h:'9:00–20:00（水10–18）',note:'樫立。島焼酎が観光向け店より安い。弁当・惣菜も。隣に甘味の休憩処あり。'},
+ {c:'shop',n:'Can★Do（100均）',lat:33.1078171,lng:139.7895221,r:4.0,tel:'+81499623668',closed:[1,0],
+  h:'9:30–18:00 / 月日休',note:'大賀郷の100均。BBQ・キャンプ・日用品の買い足しに。月日休。'},
+];
+
+/* ---------- Map ---------- */
+const map = L.map('map',{zoomControl:false}).setView([33.098,139.80],12);
+L.control.zoom({position:'bottomleft'}).addTo(map);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{
+  maxZoom:19, attribution:'&copy; OpenStreetMap'}).addTo(map);
+
+const active = new Set(Object.keys(CAT));
+const markers = [];
+const dayNow = new Date().getDay();
+const DAYJP = ['日','月','火','水','木','金','土'];
+
+function makeIcon(cat){
+  const cfg=CAT[cat];
+  const cls = cat==='home' ? 'pin home' : 'pin';
+  return L.divIcon({className:'',html:
+    `<div class="${cls}" style="background:${cfg.color}"><span>${cfg.emoji}</span></div>`,
+    iconSize:[30,30],iconAnchor:[15,30],popupAnchor:[0,-30]});
+}
+function navUrl(s){return `https://www.google.com/maps/dir/?api=1&destination=${s.lat},${s.lng}`;}
+function isClosedToday(s){return s.closed && s.closed.includes(dayNow);}
+
+/* ---- 距離計算（出発地→スポット） ---- */
+let origin={lat:33.1270604,lng:139.811404}, originLabel='宿';
+function haversine(a,b){
+  const R=6371,toR=x=>x*Math.PI/180;
+  const dLat=toR(b.lat-a.lat), dLng=toR(b.lng-a.lng);
+  const h=Math.sin(dLat/2)**2+Math.cos(toR(a.lat))*Math.cos(toR(b.lat))*Math.sin(dLng/2)**2;
+  return 2*R*Math.asin(Math.sqrt(h));
+}
+function distInfo(s){
+  const km=haversine(origin,{lat:s.lat,lng:s.lng});
+  if(km<0.05) return 'ほぼこの地点';
+  const kmTxt = km<10 ? km.toFixed(1) : Math.round(km);
+  const drive=Math.max(1,Math.round(km*1.4/35*60)); // 道のり係数1.4・平均35km/h
+  let t=`直線${kmTxt}km ・ 車で約${drive}分`;
+  if(km<1.6){ const walk=Math.round(km*1.25*1000/80); t+=` ・ 徒歩約${walk}分`; }
+  return t+'（目安）';
+}
+
+function popupHtml(s){
+  const cfg=CAT[s.c];
+  let badges='';
+  if(isClosedToday(s)) badges+=`<span class="badge warn">本日(${DAYJP[dayNow]})休み</span>`;
+  if(s.near) badges+=`<span class="badge near">宿から近い</span>`;
+  const tel = s.tel ? `<a class="a-tel" href="tel:${s.tel}">電話</a>` : '';
+  return `<div class="pop-nm">${cfg.emoji} ${s.n}</div>
+    <div class="pop-meta">${cfg.label}${s.r?` ・ ⭐${s.r}`:''}${s.h?` ・ ${s.h}`:''}</div>
+    <div>${badges}</div>
+    <div class="pop-note">${s.note}</div>
+    <div class="dist">📏 ${originLabel}から ${distInfo(s)}</div>
+    <div class="pop-acts">
+      <a class="a-nav" href="${navUrl(s)}" target="_blank" rel="noopener">🚗 ナビ</a>${tel}
+    </div>`;
+}
+
+let openMarker=null;
+SPOTS.forEach(s=>{
+  const m=L.marker([s.lat,s.lng],{icon:makeIcon(s.c)}).bindPopup(()=>popupHtml(s),{maxWidth:280});
+  m._spot=s; m.addTo(map); markers.push(m);
+  m.on('popupopen',()=>openMarker=m);
+  m.on('popupclose',()=>{ if(openMarker===m)openMarker=null; });
+});
+
+/* ---- 出発地フラグ（ドラッグで任意地点から測れる） ---- */
+const originIcon=L.divIcon({className:'',html:'<div class="flag">🚩</div>',iconSize:[26,26],iconAnchor:[5,24]});
+const originMarker=L.marker([origin.lat,origin.lng],{icon:originIcon,draggable:true,zIndexOffset:2000}).addTo(map);
+originMarker.bindTooltip('出発地',{permanent:true,direction:'top',offset:[5,-20],className:'origin-tip'});
+originMarker.on('drag',()=>{ const ll=originMarker.getLatLng(); origin={lat:ll.lat,lng:ll.lng}; originLabel='指定地点'; refreshPopup(); });
+function refreshPopup(){ if(openMarker) openMarker.getPopup().setContent(popupHtml(openMarker._spot)); }
+
+/* ---------- Filter chips ---------- */
+const chipsEl=document.getElementById('chips');
+Object.entries(CAT).forEach(([key,cfg])=>{
+  const b=document.createElement('button');
+  b.className='chip'; b.dataset.k=key;
+  b.innerHTML=`<span class="dot" style="background:${cfg.color}"></span>${cfg.emoji} ${cfg.label}`;
+  b.onclick=()=>{ active.has(key)?active.delete(key):active.add(key); b.classList.toggle('off'); applyFilter(); };
+  chipsEl.appendChild(b);
+});
+function applyFilter(){
+  markers.forEach(m=> active.has(m._spot.c) ? m.addTo(map) : map.removeLayer(m));
+}
+
+/* ---------- Locate / Home ---------- */
+let meMarker=null;
+function locate(){
+  if(!navigator.geolocation){alert('現在地が使えない環境です');return;}
+  navigator.geolocation.getCurrentPosition(p=>{
+    const ll=[p.coords.latitude,p.coords.longitude];
+    if(meMarker)meMarker.setLatLng(ll);
+    else meMarker=L.marker(ll,{icon:L.divIcon({className:'',html:'<div class="me-dot"></div>',iconSize:[16,16],iconAnchor:[8,8]})}).addTo(map);
+    origin={lat:ll[0],lng:ll[1]}; originLabel='現在地';    // 現在地を出発地に
+    originMarker.setLatLng(ll);
+    map.setView(ll,14); refreshPopup();
+    showToast('📍 現在地を出発地にしました。スポットをタップすると距離が出ます');
+  },()=>alert('現在地を取得できませんでした（位置情報を許可してください）'),{enableHighAccuracy:true});
+}
+function originToHome(){ origin={lat:33.1270604,lng:139.811404}; originLabel='宿';
+  originMarker.setLatLng([origin.lat,origin.lng]); map.panTo([origin.lat,origin.lng]); refreshPopup();
+  showToast('🚩 出発地を宿（ビーチタイム）に戻しました'); }
+function toHome(){ map.setView([33.1270604,139.811404],14); markers.find(m=>m._spot.c==='home').openPopup(); }
+
+/* ---------- List sheet ---------- */
+function openList(){
+  const body=document.getElementById('listBody'); body.innerHTML='';
+  const order=['home','food','night','onsen','view','beach','shop','air'];
+  const visible=SPOTS.filter(s=>active.has(s.c));
+  document.getElementById('listTitle').textContent=`スポット一覧（${visible.length}件）`;
+  order.forEach(cat=>{
+    const list=visible.filter(s=>s.c===cat);
+    if(!list.length)return;
+    const h=document.createElement('div');
+    h.style.cssText='font-size:12px;font-weight:800;color:'+CAT[cat].color+';margin:12px 4px 6px;';
+    h.textContent=`${CAT[cat].emoji} ${CAT[cat].label}`;
+    body.appendChild(h);
+    list.forEach(s=>body.appendChild(cardEl(s)));
+  });
+  openSheet('listSheet');
+}
+function cardEl(s){
+  const cfg=CAT[s.c]; const d=document.createElement('div'); d.className='card';
+  let badges='';
+  if(isClosedToday(s))badges+=`<span class="badge warn">本日(${DAYJP[dayNow]})休み</span>`;
+  if(s.near)badges+=`<span class="badge near">宿から近い</span>`;
+  const tel=s.tel?`<a class="a-tel" href="tel:${s.tel}">📞 電話</a>`:'';
+  d.innerHTML=`<div class="top"><span class="em">${cfg.emoji}</span><span class="nm">${s.n}</span>
+    ${s.r?`<span class="rt">⭐${s.r}</span>`:''}</div>
+    <div class="meta">${s.h?`<span>🕒 ${s.h}</span>`:''}${badges}</div>
+    <div class="note">${s.note}</div>
+    <div class="dist">📏 ${originLabel}から ${distInfo(s)}</div>
+    <div class="acts"><a class="a-see" data-lat="${s.lat}" data-lng="${s.lng}">🗺️ 地図で見る</a>
+      <a class="a-nav" href="${navUrl(s)}" target="_blank" rel="noopener">🚗 ナビ</a>${tel}</div>`;
+  d.querySelector('.a-see').onclick=()=>{ closeSheet('listSheet');
+    map.setView([s.lat,s.lng],15);
+    const m=markers.find(x=>x._spot===s); if(m)setTimeout(()=>m.openPopup(),300); };
+  return d;
+}
+
+/* ---------- Info sheet ---------- */
+function openInfo(){
+  document.getElementById('infoBody').innerHTML=`
+  <div class="plan" style="border-color:#5a2530;background:#2a1116">
+    <b style="color:#ff8fa3">⚠ 飲酒運転は絶対NG</b><br>
+    <span style="font-size:12.5px">夜の居酒屋は宿(三根)から歩けるお店が多め（徒歩15–20分）。車で別エリアに行く日は「飲まない運転手」を1人決めるか、店にタクシーを呼んでもらおう（島はタクシーが少ないので早めに依頼）。</span>
+  </div>
+
+  <h3>島の基本ルール</h3>
+  <ul>
+    <li><b>コンビニは無い。</b>スーパーは20〜21時閉店。夜の酒・つまみは早めに確保を（雨森商店21時／中村商店21時が遅め）。</li>
+    <li>店は<b>定休日と早じまい</b>が多い。人気居酒屋は<b>予約</b>が安心。カード不可の店もあるので現金多めに。</li>
+    <li>温泉は3湯・4湯めぐりのお得パスあり。<b>土曜(7/18)はほぼ全湯が営業</b>（火＝みはらし休、月＝ふれあい/洞輪沢休、木＝やすらぎ休）。</li>
+  </ul>
+
+  <h3>🍸 夜遊び（バー・スナック）</h3>
+  <ul>
+    <li>夜の店は三根の<b>オヤコウ通り</b>に集中。<b>ガールズバー ONZE</b>・<b>BAR 5 cinq</b>・スナック<b>M's</b>など。宿から歩ける距離なので<b>飲酒運転せずに行ける</b>のが◎。</li>
+    <li>島の店は<b>チャージ／飲み放題制</b>のことが多い。1人5000円前後を目安に現金を用意。<b>BAR 5 cinqは日曜休</b>。</li>
+  </ul>
+
+  <h3>🔥 BBQ（乙千代ヶ浜）</h3>
+  <p>男6人なら<b>乙千代ヶ浜BBQ場【竜宮・宝島】</b>がおすすめ。屋根付きで海を見ながら焼ける。<b>用具・食材・予約は事前手配</b>を（八丈島観光協会 04996-2-1377）。食材はあさぬま等で前日調達、炭や小物はCan★Doで。</p>
+
+  <h3>📏 距離のはかり方</h3>
+  <p>地図の<b>🚩出発地ピン</b>から各スポットまでの距離が、ピンやリストをタップすると出ます。<b>📍ボタンで現在地を出発地に</b>、<b>🚩ボタンで宿に</b>戻せます。ピンを<b>ドラッグ</b>すれば任意の地点からも測れます（直線距離ベースのざっくり目安）。</p>
+
+  <h3>2泊3日 モデルプラン</h3>
+  <div class="plan"><b>DAY1｜7/17(金) 夕方着</b><br>
+  16:40着 → レンタカーで宿チェックイン → 底土ビーチで夕暮れ → 買い出し(八丈ストア/雨森で焼酎、20時まで) → 夜は三根の居酒屋で乾杯（<b>魚八家</b>は深夜まで／<b>エイト</b>は予約推奨）→ 締めに<b>オヤコウ通りのバー</b>へ徒歩で。</div>
+  <div class="plan"><b>DAY2｜7/18(土) まる1日</b><br>
+  午前：八丈富士お鉢巡り or <b>ふれあい牧場</b> → <b>南原千畳岩</b> → 昼は島寿司(<b>銀八</b>/<b>磯崎苑</b>) → 午後：温泉（<b>みはらしの湯</b>の絶景露天／<b>裏見ヶ滝</b>の無料混浴・水着）→ 夕方は<b>乙千代ヶ浜でBBQ</b>大宴会 or <b>永郷</b>で夕日 → 夜は三根で2次会。</div>
+  <div class="plan"><b>DAY3｜7/19(日) 朝発</b><br>
+  9:10発と早い。朝<b>登龍峠</b>でサッと絶景 → 8:10には宿を出て空港へ（車10分、8:30着目安）。<b>お土産(島焼酎・くさや・明日葉)は前日までに</b>。日曜は休みの店が多い。</div>
+
+  <h3>ここは食べたい島グルメ</h3>
+  <ul>
+    <li><b>島寿司</b>：ヅケ×からし。銀八・磯崎苑・梁山泊・港町食堂など。</li>
+    <li><b>くさや／明日葉天ぷら／島唐辛子</b>、締めに<b>島焼酎(麦・芋)</b>。</li>
+  </ul>
+  <p style="color:#9db2ba;margin-top:14px">営業時間・定休日は変わることがあります。行く前に電話で確認すると確実です。</p>`;
+  openSheet('infoSheet');
+}
+
+/* ---------- Sheet helpers ---------- */
+function openSheet(id){document.getElementById(id).classList.add('open');}
+function closeSheet(id){document.getElementById(id).classList.remove('open');}
+
+/* ---------- Toast ---------- */
+let toastTimer=null;
+function showToast(msg){
+  const t=document.getElementById('toast'); t.textContent=msg; t.classList.remove('hide');
+  clearTimeout(toastTimer); toastTimer=setTimeout(()=>t.classList.add('hide'),4500);
+}
+setTimeout(()=>document.getElementById('toast').classList.add('hide'),6500);
+</script>
+</body>
+</html>
